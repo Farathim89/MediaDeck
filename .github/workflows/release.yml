@@ -40,7 +40,7 @@ jobs:
       - name: Build and zip
         run: node build/build.js --apps "$env:RUNNER_TEMP\apps"
 
-      # only for a build without a release (the release has the zip): uploading it again took a minute or two
+      # only for a build without a release (the release has the zip already)
       - name: Keep the zip (workflow artifact)
         if: ${{ !inputs.release }}
         uses: actions/upload-artifact@v4
