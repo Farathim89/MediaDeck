@@ -94,7 +94,7 @@ interface IPolicyConfig
 }
 [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")] class PolicyConfigClient { }
 
-static class Keys
+static partial class Keys
 {
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
@@ -500,6 +500,8 @@ static class Keys
     {
         try
         {
+            int sys = Sys(a);   // KeysSystem.cs: what PowerShell used to answer
+            if (sys != -1) return sys;
             if (a.Length >= 1 && a[0] == "pads") return Pads();
             if (a.Length >= 2 && a[0] == "audio") return Audio(a);
             if (a.Length >= 2 && a[0] == "unmark")
@@ -557,7 +559,7 @@ static class Keys
             }
         }
         catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
-        Console.Error.WriteLine("usage: keys focus <hwnd> | keys game <pid> | keys confirm <pid> [secs] | keys send <pid> <combo> | keys freeze|thaw <pid> | keys unmark <hwnd> | keys border <hwnd> none|default | keys display list|reset <hwnd> | keys display set <hwnd> <w> <h> <hz> try|keep|test | keys audio list | keys audio set <id>");
+        Console.Error.WriteLine("usage: keys focus <hwnd> | keys game <pid> | keys confirm <pid> [secs] | keys send <pid> <combo> | keys freeze|thaw <pid> | keys unmark <hwnd> | keys border <hwnd> none|default | keys display list|reset <hwnd> | keys display set <hwnd> <w> <h> <hz> try|keep|test | keys audio list | keys audio set <id> | keys haswindow|child <pid> | keys mainproc <exe> | keys version <file> | keys drives | keys icons | keys elevate <file> [args] | keys pnp <regex> | keys gpu | keys sleep | keys swap <pid> <from> <to> <exe> <work>");
         return 1;
     }
 }

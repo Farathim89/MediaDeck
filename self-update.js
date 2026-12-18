@@ -1,7 +1,7 @@
 // MediaDeck updates itself from its GitHub releases (the portable folder zip):
 //  1. check: the latest release's version against this one (at every start, or from Settings → About)
 //  2. install: download the zip, check its SHA-256 (from the release), unpack it to a temp folder,
-//     then a small PowerShell script waits for MediaDeck to close, copies the new program files over
+//     then keys.exe (a copy in that folder) waits for MediaDeck to close, copies the new program files over
 //     the old ones and starts MediaDeck again. data, Apps, Emu_modules, Emulator backups and BIOS are
 //     never touched (the zip's own Apps are skipped: those update from Settings → Apps).
 // Only for the built app; run from source, the update is a git pull.
@@ -52,24 +52,15 @@ async function install(net, progress = () => {}) {
   const dir = await emu.findExeDir(out, /^MediaDeck\.exe$/i);
   if (!dir) throw new Error('MediaDeck.exe was not found in the download');
   const exe = path.join(P.ROOT, 'MediaDeck.exe');
-  const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-  const script = path.join(work, 'update.ps1');
-  await fsp.writeFile(script, [
-    '$ErrorActionPreference = "SilentlyContinue"',
-    `Wait-Process -Id ${process.pid} -Timeout 60`,
-    'Start-Sleep -Milliseconds 800',
-    // /E: with sub folders; /XD: never the user's folders (the zip has no data; its Apps are skipped)
-    `robocopy ${q(dir)} ${q(P.ROOT)} /E /R:5 /W:1 /NFL /NDL /NJH /NJS /XD ${q(path.join(dir, 'Apps'))} ${q(path.join(dir, 'data'))} | Out-Null`,
-    `Start-Process -FilePath ${q(exe)} -WorkingDirectory ${q(P.ROOT)}`,
-    `Remove-Item -LiteralPath ${q(work)} -Recurse -Force`,
-  ].join('\r\n'));
-  // PowerShell started straight from here (detached, so it outlives MediaDeck) gets no console and
-  // quits at once; a tiny VBScript starts it hidden instead (cmd's "start" if Windows Script Host is off)
-  const vbs = path.join(work, 'update.vbs');
-  await fsp.writeFile(vbs, `CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${script}""", 0, False\r\n`);
-  const run = spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true });
-  run.on('error', () => spawn('cmd.exe', ['/d', '/c', 'start', '""', '/min', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-    { detached: true, stdio: 'ignore', windowsHide: true }).unref());
+  // keys.exe swap (MediaDeck's own signed helper - no PowerShell or VBScript, which an antivirus distrusts): waits for
+  // MediaDeck to close, copies the new program files over the old ones (never Apps or data), starts MediaDeck again
+  // and empties this folder (MediaDeck removes the rest at a later start). It runs from a copy here: the new
+  // version's keys.exe replaces the one in tools.
+  const helper = path.join(work, 'keys.exe');
+  await fsp.copyFile(P.tool('keys.exe'), helper);
+  const run = spawn(helper, ['swap', String(process.pid), dir, P.ROOT, exe, work], { detached: true, stdio: 'ignore', windowsHide: true });
+  const started = await new Promise((resolve) => { run.once('spawn', () => resolve(true)); run.once('error', () => resolve(false)); });
+  if (!started) throw new Error('The update could not be started (tools\\keys.exe)');
   run.unref();
   setTimeout(() => app.quit(), 300);
   return { version: info.latest };

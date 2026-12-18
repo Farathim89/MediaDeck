@@ -1,6 +1,7 @@
 // Compiles MediaDeck's small helper programs from launcher\*.cs with the C# compiler that comes with Windows
 // (.NET Framework 4), into tools\ (or --out <folder>):
-//   keys.exe        focus a window, press keys in a game, answer an emulator's "Are you sure?"  (UI Automation)
+//   keys.exe        focus a window, press keys in a game, answer an emulator's "Are you sure?"  (UI Automation);
+//                   and the Windows questions MediaDeck used to ask PowerShell (KeysSystem.cs), the updater's copy too
 //   padwatch.exe    watches the controllers for the PS / Guide button and Back + Start
 // Used by the release workflow, so the signed programs are built from this source.
 const { execFileSync } = require('child_process');
@@ -15,7 +16,7 @@ const CSC = path.join(NET, 'csc.exe');
 const WPF = path.join(NET, 'WPF');
 
 const HELPERS = [
-  { out: 'keys.exe', src: 'Keys.cs', title: 'MediaDeck keys helper', refs: [path.join(WPF, 'UIAutomationClient.dll'), path.join(WPF, 'UIAutomationTypes.dll'), 'System.Core.dll'] },
+  { out: 'keys.exe', src: ['Keys.cs', 'KeysSystem.cs'], title: 'MediaDeck keys helper', refs: [path.join(WPF, 'UIAutomationClient.dll'), path.join(WPF, 'UIAutomationTypes.dll'), 'System.Core.dll'] },
   { out: 'padwatch.exe', src: 'PadWatch.cs', title: 'MediaDeck controller watcher', refs: ['System.Core.dll'] },
 ];
 // Each program says what it is: product MediaDeck, the release's version (code signing checks these)
@@ -32,7 +33,7 @@ try {
     const infoFile = path.join(tmp, `${h.out}.info.cs`);
     fs.writeFileSync(infoFile, info(h.title));
     const args = ['/nologo', '/target:exe', '/optimize+', '/platform:anycpu', `/out:${path.join(OUT, h.out)}`,
-      ...h.refs.map((r) => `/reference:${r}`), path.join(ROOT, 'launcher', h.src), infoFile];
+      ...h.refs.map((r) => `/reference:${r}`), ...[].concat(h.src).map((s) => path.join(ROOT, 'launcher', s)), infoFile];
     execFileSync(CSC, args, { stdio: 'inherit' });
     console.log(`${h.out}  ${fs.statSync(path.join(OUT, h.out)).size} bytes  ${h.title} ${version}`);
   }

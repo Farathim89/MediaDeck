@@ -1171,31 +1171,22 @@ const otherRunning = (pid) => !!(running && running.pid !== pid && isAlive(runni
 
 // Close the running game/app the polite way (like clicking its X, so it can save)
 // Does the program (or a program it started) still show a window?
+// (keys.exe answers these, not PowerShell: an antivirus distrusts a program that runs PowerShell scripts)
 function hasWindow(pid) {
-  const ps = `$ids = @(${pid}) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object ProcessId);` +
-    `[bool](Get-Process -Id $ids -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })`;
-  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => resolve(/True/i.test(out || ''))));
+  return keysExe(['haswindow', String(pid)]);
 }
 
 // The main process of a program that is running from this exe (the one not started by another of its own
 // processes: Electron apps run several), or null
-function mainProcessOf(exe) {
-  const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-  const ps = `$all = @(Get-CimInstance Win32_Process -Filter "Name=${q(path.basename(exe))}" | Where-Object { $_.ExecutablePath -eq ${q(exe)} });` +
-    `$ids = $all | ForEach-Object ProcessId; ($all | Where-Object { $ids -notcontains $_.ParentProcessId } | Sort-Object CreationDate | Select-Object -First 1).ProcessId`;
-  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => {
-    const pid = parseInt(String(out || '').trim(), 10);
-    resolve(Number.isFinite(pid) && isAlive(pid) ? pid : null);
-  }));
+async function mainProcessOf(exe) {
+  const pid = parseInt((await keysOut(['mainproc', exe])).out, 10);
+  return Number.isFinite(pid) && isAlive(pid) ? pid : null;
 }
 
 // The first program a (now ended) process started, or null - a launcher's game
-function childProcessOf(pid) {
-  const ps = `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${Number(pid)}" | Where-Object { $_.Name -notmatch '^(conhost|WerFault)\.exe$' } | Sort-Object CreationDate | Select-Object -First 1).ProcessId`;
-  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => {
-    const id = parseInt(String(out || '').trim(), 10);
-    resolve(Number.isFinite(id) && isAlive(id) ? id : null);
-  }));
+async function childProcessOf(pid) {
+  const id = parseInt((await keysOut(['child', String(Number(pid))])).out, 10);
+  return Number.isFinite(id) && isAlive(id) ? id : null;
 }
 
 function killTree(pid, force) {
@@ -1755,24 +1746,13 @@ function splitArgs(str) {
 }
 
 // ---------- Drives ----------
-const DRIVE_PS = `
-$bus=@{}; $disks=@{}
-Get-Disk -ErrorAction SilentlyContinue | ForEach-Object { $disks[[int]$_.Number] = [string]$_.BusType }
-Get-Partition -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter } | ForEach-Object {
-  $bus[[string]$_.DriveLetter] = $disks[[int]$_.DiskNumber]
-}
-@(Get-CimInstance Win32_LogicalDisk | ForEach-Object {
-  $l = $_.DeviceID.Substring(0,1)
-  [pscustomobject]@{ letter=$l; label=$_.VolumeName; type=[int]$_.DriveType; size=$_.Size; free=$_.FreeSpace; bus=$bus[$l]; remote=$_.ProviderName }
-}) | ConvertTo-Json -Compress
-`;
-
 let drives = [];
 let driveLetters = '';
 
+// keys.exe drives: letter, label, type (2 USB stick, 3 disk, 4 network, 5 disc), size, free, bus (USB …), remote
 function queryDrives() {
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', DRIVE_PS], { windowsHide: true, timeout: 20000 }, (err, stdout) => {
+    execFile(KEYS_EXE, ['drives'], { windowsHide: true, timeout: 20000 }, (err, stdout) => {
       if (err) return resolve(drives);
       let list = [];
       try { list = JSON.parse(stdout || '[]'); } catch {}
@@ -1874,32 +1854,8 @@ async function folderVideos(dir) {
 
 // ---------- Program icons ----------
 // Pulls the largest icon out of an .exe (up to 256 px) and caches it as a PNG.
-// Requests arriving close together share one PowerShell run.
+// Requests arriving close together share one keys.exe run (keys icons: "source<TAB>out.png" lines, UTF-8).
 const ICON_DIR = path.join(DATA, 'cache', 'icons');
-const ICON_PS = `
-[Console]::InputEncoding = [Text.Encoding]::UTF8   # the job list comes as UTF-8 (paths with é, å, ö)
-Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
-public static class IconX {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)]
-  public static extern uint PrivateExtractIcons(string f, int i, int cx, int cy, IntPtr[] h, uint[] id, uint n, uint fl);
-  [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
-}
-"@
-$jobs = [Console]::In.ReadToEnd() | ConvertFrom-Json
-foreach ($j in @($jobs)) {
-  try {
-    $h = New-Object IntPtr[] 1; $id = New-Object uint32[] 1
-    $n = [IconX]::PrivateExtractIcons($j.src, 0, 256, 256, $h, $id, 1, 0)
-    if ($n -ge 1 -and $h[0] -ne [IntPtr]::Zero) {
-      $bmp = [System.Drawing.Icon]::FromHandle($h[0]).ToBitmap()
-      $bmp.Save($j.out, [System.Drawing.Imaging.ImageFormat]::Png)
-      $bmp.Dispose(); [void][IconX]::DestroyIcon($h[0])
-    }
-  } catch {}
-}
-`;
 
 let iconBatch = null;
 
@@ -1912,9 +1868,9 @@ function extractIcon(file) {
     setTimeout(() => {
       iconBatch = null;
       fs.mkdirSync(ICON_DIR, { recursive: true });
-      const ps = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ICON_PS], { windowsHide: true, timeout: 30000 },
-        () => batch.waiters.forEach((w) => w()));
-      ps.stdin.end(JSON.stringify(batch.jobs));
+      const run = execFile(KEYS_EXE, ['icons'], { windowsHide: true, timeout: 30000 }, () => batch.waiters.forEach((w) => w()));
+      run.stdin.on('error', () => {});
+      run.stdin.end(batch.jobs.map((j) => `${j.src}\t${j.out}\n`).join(''));
     }, 60);
   }
   iconBatch.jobs.push({ src: file, out });
@@ -2359,9 +2315,7 @@ async function pcCheck() {
 // Runs an installer with Windows' "allow" question (it needs administrator rights) and waits for it: its exit code
 // (1223: the question was answered No)
 function runElevated(file, args = []) {
-  const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-  const ps = `try { $p = Start-Process -FilePath ${q(file)}${args.length ? ` -ArgumentList ${args.map(q).join(',')}` : ''} -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1223 }`;
-  return new Promise((res) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, (err) => res(err ? (typeof err.code === 'number' ? err.code : -1) : 0)));
+  return new Promise((res) => execFile(KEYS_EXE, ['elevate', file, ...args.map(String)], { windowsHide: true }, (err) => res(err ? (typeof err.code === 'number' ? err.code : -1) : 0)));
 }
 // A Windows runtime from Microsoft (pc-check.js): downloaded to Apps\Setup (kept for the next PC), then installed
 async function installRuntime(f, progress) {
@@ -2785,10 +2739,9 @@ function registerIpc() {
     return d && path.dirname(d.exe);
   };
   ipcMain.handle('gc-adapter', async (e, use) => {
-    const ps = "Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match '^USB.VID_057E&PID_0337' } | ForEach-Object { 'found:' + $_.Service }";
     // null = not plugged in, '' = no driver yet, 'WinUSB' = ready for Dolphin, 'HidUsb' = Windows' own driver
-    const service = await new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, timeout: 15000 },
-      (err, out) => { const f = /found:(\S*)/.exec(String(out || '')); resolve(f ? f[1] : null); }));
+    const f = /found:(\S*)/.exec((await keysOut(['pnp', '^USB.VID_057E&PID_0337'])).out);
+    const service = f ? f[1] : null;
     const dir = await dolphinDir();
     const { readIni, iniGet, iniSet, writeIni } = require('./pad-defaults');
     const file = dir && path.join(dir, 'User', 'Config', 'Dolphin.ini');
@@ -2951,9 +2904,9 @@ function registerIpc() {
   ipcMain.handle('restart-app', () => { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--test') }); app.quit(); });
   ipcMain.handle('power', (e, action) => {
     // Sleep: Windows' own call for sleep (rundll32 powrprof SetSuspendState hibernated instead whenever hibernation
-    // is on, Windows' default for Fast Startup - then a controller or the TV remote can't wake the PC)
-    const sleep = "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)";
-    const cmds = { sleep: ['powershell.exe', ['-NoProfile', '-Command', sleep]], restart: ['shutdown', ['/r', '/t', '0']], shutdown: ['shutdown', ['/s', '/t', '0']] };
+    // is on, Windows' default for Fast Startup - then a controller or the TV remote can't wake the PC). keys.exe makes
+    // the same call PowerShell made: Application.SetSuspendState(Suspend, false, false)
+    const cmds = { sleep: [KEYS_EXE, ['sleep']], restart: ['shutdown', ['/r', '/t', '0']], shutdown: ['shutdown', ['/s', '/t', '0']] };
     if (cmds[action]) { try { spawn(cmds[action][0], cmds[action][1], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref(); } catch {} }
     return true;
   });

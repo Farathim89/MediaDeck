@@ -197,7 +197,8 @@ let rtxCard = null;           // the NVIDIA RTX card's name, '' = none (asked on
 function rtxGpu() {
   if (rtxCard !== null) return Promise.resolve(rtxCard);
   return new Promise((resolve) => {
-    require('child_process').execFile('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name -join "|"'],
+    // keys.exe gpu: the graphics cards' names, "|" between them
+    require('child_process').execFile(require('./paths').tool('keys.exe'), ['gpu'],
       { windowsHide: true, timeout: 15000 }, (err, out) => {
         rtxCard = String(out || '').split('|').map((x) => x.trim()).find((x) => /NVIDIA.*\bRTX\b/i.test(x)) || '';
         resolve(rtxCard);
