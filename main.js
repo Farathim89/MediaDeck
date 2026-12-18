@@ -2329,10 +2329,9 @@ async function installRuntime(f, progress) {
   progress(`${f.name}: installing - Windows asks to allow it`, 0.99);
   let code;
   if (f.unpack) {
-    // DirectX: unpacked into a temporary folder, then its own setup (both in one "allow")
-    const stamp = Date.now(), out = path.join(app.getPath('temp'), `mediadeck-runtime-${stamp}`), bat = `${out}.cmd`;
-    fs.writeFileSync(bat, `@echo off\r\n"${file}" /Q /T:"${out}"\r\n"${out}\\DXSETUP.exe" /silent\r\nexit /b %errorlevel%\r\n`);
-    try { code = await runElevated(bat); } finally { fs.rmSync(bat, { force: true }); fs.rmSync(out, { recursive: true, force: true }); }
+    // DirectX: keys.exe unpacks it into a temporary folder and runs its own setup (both in one "allow"; no batch file)
+    const out = path.join(app.getPath('temp'), `mediadeck-runtime-${Date.now()}`);
+    try { code = await runElevated(KEYS_EXE, ['dxsetup', file, out]); } finally { fs.rmSync(out, { recursive: true, force: true }); }
   } else code = await runElevated(file, f.args);
   // 0: done; 3010 / 1641: done, the PC restarts later; 1638: a newer one is there already
   if ([0, 3010, 1641, 1638].includes(code)) { progress(`${f.name} installed`, 1); return { ok: true, restart: code === 3010 || code === 1641 }; }

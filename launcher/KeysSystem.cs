@@ -1,6 +1,6 @@
 // keys.exe: the Windows questions MediaDeck used to ask PowerShell. An antivirus distrusts a program that runs
 // PowerShell scripts (most of all the updater's hidden "-ExecutionPolicy Bypass" one, started from a VBScript),
-// so MediaDeck asks its own signed helper instead:
+// so MediaDeck asks its own helper instead (no scripts or batch files anywhere):
 //   keys haswindow <pid>        exit 0 when the program or one it started shows a main window
 //   keys mainproc <exe>         the main process running from that exe (not one started by another of its own)
 //   keys child <pid>            the first program that process started (a launcher's game)
@@ -8,6 +8,8 @@
 //   keys drives                 the drives as JSON (letter, label, type, size, free, bus, remote)
 //   keys icons                  stdin: "source<TAB>out.png" lines; saves each source's largest icon (up to 256 px)
 //   keys elevate <file> [args]  runs it with Windows' "allow" question and waits: its exit code (1223 = No)
+//   keys dxsetup <redist> <dir> DirectX June 2010: unpacks the package into dir, then runs its DXSETUP.exe /silent
+//                               (MediaDeck runs it as "keys elevate keys.exe dxsetup ...": one "allow" for both)
 //   keys pnp <regex>            "found:<driver>" for each plugged-in device whose id matches
 //   keys gpu                    the graphics cards' names, "|" between them
 //   keys sleep                  puts the PC to sleep (not hibernate)
@@ -39,6 +41,7 @@ static partial class Keys
             case "drives": return Drives();
             case "icons": return Icons();
             case "elevate": if (a.Length >= 2) return Elevate(a[1], a.Skip(2).ToArray()); break;
+            case "dxsetup": if (a.Length >= 3) return DxSetup(a[1], a[2]); break;
             case "pnp": if (a.Length >= 2) return Pnp(a[1]); break;
             case "gpu": return Gpu();
             case "sleep": System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false); return 0;
@@ -198,6 +201,27 @@ static partial class Keys
             }
         }
         catch { return 1223; }   // the question was answered No (or it couldn't start)
+    }
+
+    // DirectX's package unpacks itself (/Q /T:<folder>) and its DXSETUP.exe installs: its exit code
+    // (2: the package left no DXSETUP.exe; a program that couldn't start: Windows' error code, 740 = needs "allow")
+    static int DxSetup(string redist, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        int code = RunWait(redist, "/Q /T:\"" + dir + "\"");
+        if (code != 0) return code;
+        string setup = Path.Combine(dir, "DXSETUP.exe");
+        return File.Exists(setup) ? RunWait(setup, "/silent") : 2;
+    }
+
+    static int RunWait(string file, string args)
+    {
+        try
+        {
+            var si = new ProcessStartInfo(file, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(file) };
+            using (var p = Process.Start(si)) { p.WaitForExit(); return p.ExitCode; }
+        }
+        catch (System.ComponentModel.Win32Exception e) { return e.NativeErrorCode; }
     }
 
     static int Pnp(string pattern)
