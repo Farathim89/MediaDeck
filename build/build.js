@@ -5,8 +5,7 @@
 //     licence and the third-party notices
 //  3. dist\MediaDeck-<version>-portable.zip (top folder "MediaDeck") and SHA256SUMS.txt
 // Nothing personal goes in: no data, no other apps, no emulators, no BIOS.
-// For signing in between (the release workflow): --no-zip stops after step 2; --zip-only <folder> does step 3 for a
-// release folder (the signed one).
+// --no-zip stops after step 2; --zip-only <folder> does step 3 for a release folder made earlier.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

@@ -52,17 +52,17 @@ npm install
 npm start
 ```
 
-The release zip is built with `npm run dist`. It bundles mpv, FFmpeg and Streamlink from the `Apps` folder, so install those first from Settings → Apps. The helper programs in `tools` (controller watcher, key sender, pointer hider) are built from `launcher/*.cs` with the .NET Framework C# compiler (`node build/build-helpers.js`).
+The release zip is built with `npm run dist`. It bundles mpv, FFmpeg and Streamlink from the `Apps` folder, so install those first from Settings → Apps. The helper programs in `tools` (controller watcher, and `keys.exe` for keys, windows and Windows' settings) are built from `launcher/*.cs` with the .NET Framework C# compiler (`node build/build-helpers.js`).
 
 Releases are built on GitHub by the [Release workflow](.github/workflows/release.yml): it compiles the helpers, downloads the media tools (`build/fetch-apps.js`), builds and zips MediaDeck from this source and attaches the zip to a draft release.
 
-## Code signing
+## Not code-signed
 
-MediaDeck's releases are **not code-signed yet**. Windows SmartScreen may say "Windows protected your PC" (unknown publisher): click **More info → Run anyway**. Some antivirus programs scan or flag unsigned programs they haven't seen before.
+MediaDeck's releases are **not code-signed**. Windows SmartScreen may say "Windows protected your PC" (unknown publisher): click **More info → Run anyway**. Some antivirus programs scan or flag unsigned programs they haven't seen before.
+
+MediaDeck runs no PowerShell, VBScript or other scripts - not even to update itself. What it needs from Windows (drives, icons, sound outputs, the update's file copy …) is done by its own helper `keys.exe`, built from [`launcher/`](launcher) in this repository.
 
 To check that a download is the real one: every release is built on GitHub from this repository by the [Release workflow](.github/workflows/release.yml) (the release page links the build), and its `SHA256SUMS.txt` lists the checksum of the zip (`certutil -hashfile MediaDeck-<version>-portable.zip SHA256`).
-
-When signing is set up, only MediaDeck's own programs will be signed - `MediaDeck.exe` and the helpers `keys.exe` and `padwatch.exe`, all built by that workflow; the third-party programs in the release (7-Zip, mpv, FFmpeg, Streamlink, Electron's libraries) stay as their makers publish them. Committer, reviewer and approver: [Farathim89](https://github.com/Farathim89).
 
 ## Privacy
 

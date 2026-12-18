@@ -3,7 +3,7 @@
 //   keys.exe        focus a window, press keys in a game, answer an emulator's "Are you sure?"  (UI Automation);
 //                   and the Windows questions MediaDeck used to ask PowerShell (KeysSystem.cs), the updater's copy too
 //   padwatch.exe    watches the controllers for the PS / Guide button and Back + Start
-// Used by the release workflow, so the signed programs are built from this source.
+// Used by the release workflow, so the released programs are built from this source.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +19,7 @@ const HELPERS = [
   { out: 'keys.exe', src: ['Keys.cs', 'KeysSystem.cs'], title: 'MediaDeck keys helper', refs: [path.join(WPF, 'UIAutomationClient.dll'), path.join(WPF, 'UIAutomationTypes.dll'), 'System.Core.dll'] },
   { out: 'padwatch.exe', src: 'PadWatch.cs', title: 'MediaDeck controller watcher', refs: ['System.Core.dll'] },
 ];
-// Each program says what it is: product MediaDeck, the release's version (code signing checks these)
+// Each program says what it is: product MediaDeck, the release's version (Windows and antivirus programs show these)
 const { version } = require('../package.json');
 const v4 = `${version.split(/[^0-9.]/)[0].split('.').concat(['0', '0', '0']).slice(0, 3).join('.')}.0`;
 const info = (title) => ['Product("MediaDeck")', `Title("${title}")`, `Description("${title}")`, 'Company("Farathim")', 'Copyright("Farathim, GPL-3.0-or-later")',
